@@ -31,3 +31,6 @@ bin/
 # Other files
 dev/
 .DS_Store
+
+# The Gradle wrapper jar must be committed despite the *.jar rule above
+!gradle/wrapper/gradle-wrapper.jar
