@@ -48,10 +48,11 @@ tasks.processResources {
 // Burp isolates each extension in its own classloader, so bundling a common
 // library cannot clash with other extensions.
 tasks.jar {
-    // Deliberately unversioned. Burp stores an absolute path to the jar, so a
-    // version in the file name would break that entry on every release and make
-    // the user re-add the extension by hand each time.
-    archiveFileName.set("burp-community-extensions.jar")
+    // Produces burp-community-extensions-<version>.jar, so a downloaded release
+    // asset says which version it is. Note the trade-off: Burp stores the
+    // absolute path of the jar it loaded, so upgrading means removing the old
+    // entry under Settings > Extensions and adding the new file.
+    archiveBaseName.set("burp-community-extensions")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes(

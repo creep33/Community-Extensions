@@ -56,12 +56,11 @@ Requires a JDK 17 or newer. The Gradle wrapper handles the rest.
 ./gradlew build
 ```
 
-The loadable extension is `build/libs/burp-community-extensions.jar`. It bundles Gson; the Montoya
-API is `compileOnly` and comes from Burp at runtime.
+The loadable extension is `build/libs/burp-community-extensions-<version>.jar`. It bundles Gson; the
+Montoya API is `compileOnly` and comes from Burp at runtime.
 
-The file name carries no version on purpose: Burp stores an absolute path to the jar, so a version
-in the name would break that entry on every release and make you re-add the extension by hand each
-time. The version is in the manifest and shown in the tab.
+Burp stores the absolute path of the jar it loaded, and the file name carries the version — so
+upgrading means removing the old entry under **Settings → Extensions** and adding the new file.
 
 ## Installing the manager itself
 
