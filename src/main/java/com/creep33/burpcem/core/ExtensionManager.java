@@ -5,6 +5,7 @@ import com.creep33.burpcem.burp.ConfigBridge;
 import com.creep33.burpcem.burp.ImportGuard;
 import com.creep33.burpcem.burp.InterpreterCheck;
 import com.creep33.burpcem.burp.RegistryException;
+import com.creep33.burpcem.github.AssetSelector;
 import com.creep33.burpcem.github.EtagCache;
 import com.creep33.burpcem.github.GitHubClient;
 import com.creep33.burpcem.github.GitHubException;
@@ -17,7 +18,9 @@ import com.creep33.burpcem.install.UninstallOutcome;
 import com.creep33.burpcem.install.UpdateChecker;
 import com.creep33.burpcem.model.InstalledExtension;
 import com.creep33.burpcem.model.Manifest;
+import com.creep33.burpcem.model.SourceType;
 import com.creep33.burpcem.model.UpdateStatus;
+import com.creep33.burpcem.util.BuildInfo;
 import com.creep33.burpcem.store.InstallPaths;
 import com.creep33.burpcem.store.ManifestStore;
 import com.creep33.burpcem.store.PreferenceStore;
@@ -86,6 +89,9 @@ public final class ExtensionManager {
     /** Normalised paths Burp actually lists. The table reports this, not a flag. */
     private volatile Set<String> registeredPaths = Set.of();
 
+    /** Where Burp loaded this extension from, or {@code null} if it did not say. */
+    private volatile String ownJarPath;
+
     public ExtensionManager(PreferenceStore preferences, ConfigBridge bridge, Log log) {
         this.log = log;
         this.settings = new Settings(preferences);
@@ -102,6 +108,10 @@ public final class ExtensionManager {
     }
 
     // ---------------------------------------------------------------- accessors
+
+    public void setOwnJarPath(String path) {
+        this.ownJarPath = path;
+    }
 
     public Settings settings() {
         return settings;
@@ -213,11 +223,123 @@ public final class ExtensionManager {
             log.warn("Extensions needing reinstall: " + String.join(", ", broken));
         }
 
+        installer.pruneStaleLiveFiles(extensions);
         inspectBurpList();
         fireChanged();
 
         if (!extensions.isEmpty() && settings.checkOnStartup()) {
             checkForUpdates();
+            applyAutoUpdates();
+        }
+
+        // Last, and on purpose: adopting replaces this extension's own entry,
+        // which makes Burp reload everything and cuts this thread short. Nothing
+        // else would get to run after it.
+        adoptSelf();
+    }
+
+    // ---------------------------------------------------------------- self-management
+
+    /**
+     * Installs this manager from its own GitHub releases and drops the
+     * hand-added entry, so that future releases arrive as ordinary updates.
+     *
+     * <p>This is the one place that writes to Burp's configuration without being
+     * asked, so it is hedged: it happens once, only while the running copy is
+     * not already the managed one, only if a release at least as new as the
+     * running build exists, and only after the download has been verified. If
+     * anything fails, the hand-added entry is left exactly as it was.</p>
+     */
+    public void adoptSelf() {
+        Manifest manifest;
+        try {
+            manifest = manifestStore.load();
+        } catch (IOException e) {
+            log.warn("Could not read the manifest before self-management: " + e.getMessage());
+            return;
+        }
+
+        SelfAdoption.Decision decision = SelfAdoption.decide(ownJarPath, paths, manifest,
+                settings.selfManage(), settings.selfAdoptRetryAt(), System.currentTimeMillis());
+        if (!decision.shouldAdopt()) {
+            return;
+        }
+
+        try {
+            ResolvedTarget target = resolver.resolve(InstallRequest.builder(SelfAdoption.REPO)
+                    .displayName("Community Extensions")
+                    .autoUpdate(true)
+                    .build());
+
+            if (!SelfAdoption.isWorthAdopting(target.version(), BuildInfo.version())) {
+                log.info("Not taking over management of this extension: the newest release is "
+                        + target.version() + " and this build is " + BuildInfo.version()
+                        + ". A locally built copy will not be replaced by an older published one.");
+                backOff();
+                return;
+            }
+
+            log.info("Installing this extension from " + SelfAdoption.REPO.slug() + " " + target.version()
+                    + " so that it can update itself from now on.");
+
+            InstalledExtension self = new InstalledExtension();
+            self.setId(SelfAdoption.REPO.id());
+            self.setOwner(SelfAdoption.REPO.owner());
+            self.setRepo(SelfAdoption.REPO.repo());
+            self.setDisplayName("Community Extensions");
+            self.setSourceType(SourceType.RELEASE_ASSET);
+            self.setAssetPattern(AssetSelector.generalizeVersion(target.fileName()));
+            self.setAutoUpdate(true);
+            self.setSelfManaged(true);
+
+            InstallOutcome outcome = installer.adopt(self, target, ownJarPath);
+            loadFromDisk();
+            inspectBurpList();
+
+            if (outcome.registration() != null
+                    && outcome.registration().outcome() == BurpExtensionRegistry.Outcome.REGISTERED) {
+                log.info("This extension is now managed from " + SelfAdoption.REPO.slug()
+                        + ". Burp is reloading its extensions; the copy at " + ownJarPath
+                        + " is no longer referenced and can be deleted.");
+            } else {
+                log.warn("Installed this extension from its own releases, but Burp's extension list was "
+                        + "not updated: "
+                        + (outcome.registration() == null ? "no change was attempted"
+                                : outcome.registration().message()));
+                backOff();
+            }
+        } catch (Exception e) {
+            log.error("Could not take over management of this extension. The copy you added by hand is "
+                    + "untouched and still loaded.", e);
+            backOff();
+        }
+    }
+
+    private void backOff() {
+        settings.setSelfAdoptRetryAt(System.currentTimeMillis() + SelfAdoption.RETRY_BACKOFF_MILLIS);
+    }
+
+    /**
+     * Installs updates for extensions the user explicitly opted in for. Anything
+     * without the flag is only ever reported.
+     */
+    public void applyAutoUpdates() {
+        for (InstalledExtension extension : snapshot) {
+            if (!extension.autoUpdate()) {
+                continue;
+            }
+            UpdateChecker.Result result = lastResults.get(extension.id());
+            if (result == null || !result.hasUpdate() || result.target() == null) {
+                continue;
+            }
+            try {
+                log.info("Auto-updating " + extension.displayName() + " from "
+                        + extension.installedVersion() + " to " + result.latestVersion()
+                        + " (auto-update is on for it).");
+                update(extension, result.target(), null);
+            } catch (Exception e) {
+                log.error("Auto-update of " + extension.displayName() + " failed", e);
+            }
         }
     }
 
@@ -270,9 +392,8 @@ public final class ExtensionManager {
         List<UpdateChecker.Result> results = updateChecker.checkAll(extensions);
         for (UpdateChecker.Result result : results) {
             lastResults.put(result.extension().id(), result);
-            result.extension().setStatus(result.status());
-            result.extension().setStatusDetail(result.detail());
         }
+        UpdateChecker.applyToModel(results);
         etagCache.flush();
 
         List<String> skipped = UpdateChecker.rateLimited(results);

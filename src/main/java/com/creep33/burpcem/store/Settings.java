@@ -23,6 +23,8 @@ public final class Settings {
     private static final String KEY_RETAINED_VERSIONS = PREFIX + "retainedVersions";
     private static final String KEY_PROXY_HOST = PREFIX + "proxyHost";
     private static final String KEY_PROXY_PORT = PREFIX + "proxyPort";
+    private static final String KEY_SELF_MANAGE = PREFIX + "selfManage";
+    private static final String KEY_SELF_ADOPT_RETRY_AT = PREFIX + "selfAdoptRetryAt";
 
     public static final int DEFAULT_MAX_DOWNLOAD_MB = 200;
     public static final int DEFAULT_RETAINED_VERSIONS = 3;
@@ -124,6 +126,38 @@ public final class Settings {
 
     public boolean hasProxy() {
         return !proxyHost().isEmpty() && proxyPort() > 0;
+    }
+
+    /**
+     * Whether this manager should install and update itself from its own GitHub
+     * releases, replacing the copy you added by hand.
+     */
+    public boolean selfManage() {
+        return getBoolean(KEY_SELF_MANAGE, true);
+    }
+
+    public void setSelfManage(boolean value) {
+        store.setString(KEY_SELF_MANAGE, Boolean.toString(value));
+    }
+
+    /**
+     * Epoch millis before which self-adoption should not be retried. Stops a
+     * failing attempt from spending API calls on every Burp start.
+     */
+    public long selfAdoptRetryAt() {
+        String raw = store.getString(KEY_SELF_ADOPT_RETRY_AT);
+        if (raw == null || raw.isBlank()) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    public void setSelfAdoptRetryAt(long epochMillis) {
+        store.setString(KEY_SELF_ADOPT_RETRY_AT, Long.toString(epochMillis));
     }
 
     private boolean getBoolean(String key, boolean fallback) {

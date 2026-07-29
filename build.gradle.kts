@@ -5,7 +5,7 @@ plugins {
 group = "com.creep33"
 // The version is also what lets a circuit breaker tripped by an older, buggier
 // build clear itself — see ImportGuard. Bumping it releases that block.
-version = "0.9.0"
+version = "1.0.0"
 
 repositories {
     mavenCentral()

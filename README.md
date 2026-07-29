@@ -20,6 +20,12 @@ what is installed and reports which repositories have published something newer.
 - Update, reinstall, roll back to a previously installed version, and uninstall.
 - Keep the last few versions on disk so a bad update can be reverted without a network round trip.
 - Verify on every start that installed files are still present and still hash to what was recorded.
+- **Manage itself.** On first load it installs itself from `creep33/Community-Extensions` and drops
+  the entry you added by hand, so later releases arrive as ordinary updates rather than a manual
+  download. It happens once — the copy Burp then loads lives under the managed directory, which is
+  what stops it from doing it again. Turn it off under Settings if you would rather not.
+- **Install updates without asking, but only where you asked for that.** The per-extension
+  `Auto-update` flag is off by default and only applies to extensions you tick.
 
 ## What it deliberately does not do
 

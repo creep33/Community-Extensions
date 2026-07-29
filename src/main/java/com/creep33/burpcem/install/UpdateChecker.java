@@ -146,6 +146,26 @@ public final class UpdateChecker {
         }
     }
 
+    /**
+     * Copies what a check found onto the objects the UI is showing.
+     *
+     * <p>{@link #persist} writes to a manifest freshly loaded from disk, which
+     * is a different set of objects from the in-memory snapshot the table
+     * renders. Everything a result carries has to be applied here too, or the
+     * table shows some of the answer and not the rest — the status changing to
+     * "Update available" while the Latest column stays on the old value.</p>
+     */
+    public static void applyToModel(List<Result> results) {
+        for (Result result : results) {
+            InstalledExtension extension = result.extension();
+            extension.setStatus(result.status());
+            extension.setStatusDetail(result.detail());
+            if (result.latestVersion() != null) {
+                extension.setLatestKnownVersion(result.latestVersion());
+            }
+        }
+    }
+
     /** Extensions in {@code results} whose check never ran because of the rate limit. */
     public static List<String> rateLimited(List<Result> results) {
         return results.stream()

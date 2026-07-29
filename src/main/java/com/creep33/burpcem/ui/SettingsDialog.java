@@ -34,6 +34,8 @@ final class SettingsDialog extends JDialog {
     private final JTextField installDirField = new JTextField(32);
     private final JPasswordField tokenField = new JPasswordField(32);
     private final JCheckBox checkOnStartup = new JCheckBox("Check for updates when Burp starts");
+    private final JCheckBox selfManage =
+            new JCheckBox("Let this extension install and update itself from its own releases");
     private final JCheckBox includePrereleases = new JCheckBox("Consider prereleases for new installs");
     private final JSpinner maxDownload = new JSpinner(new SpinnerNumberModel(200, 1, 4096, 10));
     private final JSpinner retained = new JSpinner(new SpinnerNumberModel(3, 1, 20, 1));
@@ -114,6 +116,14 @@ final class SettingsDialog extends JDialog {
         gbc.gridx = 1;
         gbc.gridy = row++;
         content.add(includePrereleases, gbc);
+        gbc.gridx = 1;
+        gbc.gridy = row++;
+        content.add(selfManage, gbc);
+        gbc.gridx = 1;
+        gbc.gridy = row++;
+        content.add(note("On first load it installs itself from creep33/Community-Extensions and drops"
+                + " the entry you added by hand, so later releases arrive as ordinary updates.\n"
+                + "Nothing else is touched, and the jar you added is left on disk.", 2), gbc);
         gbc.gridwidth = 1;
 
         gbc.gridx = 0;
@@ -188,6 +198,7 @@ final class SettingsDialog extends JDialog {
         tokenField.setText(settings.githubToken());
         checkOnStartup.setSelected(settings.checkOnStartup());
         includePrereleases.setSelected(settings.includePrereleases());
+        selfManage.setSelected(settings.selfManage());
         maxDownload.setValue(settings.maxDownloadMb());
         retained.setValue(settings.retainedVersions());
         proxyHost.setText(settings.proxyHost());
@@ -216,6 +227,7 @@ final class SettingsDialog extends JDialog {
         settings.setGithubToken(new String(tokenField.getPassword()));
         settings.setCheckOnStartup(checkOnStartup.isSelected());
         settings.setIncludePrereleases(includePrereleases.isSelected());
+        settings.setSelfManage(selfManage.isSelected());
         settings.setMaxDownloadMb((Integer) maxDownload.getValue());
         settings.setRetainedVersions((Integer) retained.getValue());
 

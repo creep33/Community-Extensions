@@ -43,6 +43,9 @@ public class CommunityExtensionsManager implements BurpExtension {
                 });
 
         ExtensionManager manager = new ExtensionManager(preferences, new MontoyaConfigBridge(api), log);
+        // Where Burp loaded this jar from: the only way to tell a hand-added
+        // copy from the one this manager installed for itself.
+        manager.setOwnJarPath(api.extension().filename());
         manager.loadFromDisk();
 
         SwingUtilities.invokeLater(() -> {

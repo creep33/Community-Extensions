@@ -72,6 +72,16 @@ public final class InstallPaths {
     }
 
     /**
+     * Live file whose name carries the version, for the one extension that
+     * cannot be replaced in place: this manager itself. Burp holds the jar it
+     * loaded open, so each self-update has to land on a new path and be
+     * re-registered.
+     */
+    public Path versionedLiveFile(String id, String version, String fileSuffix) {
+        return currentDir(id).resolve(sanitize(id) + "-" + sanitize(version) + fileSuffix);
+    }
+
+    /**
      * Directory holding what Burp loads. For a single-file extension it holds
      * that one file; for a script extension it holds the extracted repository
      * tree, because the entry point needs its sibling modules to import.

@@ -86,6 +86,64 @@ public final class Installer {
         return placeAndRegister(existing, target, listener, false);
     }
 
+    /**
+     * Installs this manager from its own releases and swaps Burp over to it.
+     *
+     * <p>The download and its verification happen first; only then is Burp's
+     * list touched, and the hand-added entry is dropped in the <em>same</em>
+     * write that adds the managed one. Two writes would reload Burp twice and
+     * the cooldown would block the second, leaving the manager registered twice
+     * or not at all.</p>
+     *
+     * @param handAddedPath the entry to drop, i.e. where Burp loaded this
+     *                      extension from before now
+     */
+    public InstallOutcome adopt(InstalledExtension self, ResolvedTarget target, String handAddedPath)
+            throws IOException, GitHubException, RegistryException {
+        self.setSelfManaged(true);
+        paths.createDirectories();
+
+        Path staging = paths.cacheDir().resolve(self.id())
+                .resolve(target.version() + "-" + sanitizeFileName(target.fileName()) + ".part");
+        Files.createDirectories(staging.getParent());
+
+        GitHubClient.DownloadResult download =
+                github.download(target.downloadUrl(), staging, settings.maxDownloadBytes(), null);
+        try {
+            FileValidation.verify(staging, target.type());
+
+            Path archiveDir = paths.versionDir(self.id(), target.version());
+            Files.createDirectories(archiveDir);
+            Path archived = archiveDir.resolve(sanitizeFileName(target.fileName()));
+            Files.copy(staging, archived, StandardCopyOption.REPLACE_EXISTING);
+
+            Path live = paths.versionedLiveFile(self.id(), target.version(), target.type().fileSuffix());
+            Files.createDirectories(live.getParent());
+            Files.copy(archived, live, StandardCopyOption.REPLACE_EXISTING);
+
+            self.setInstalledVersion(target.version());
+            self.setInstalledRef(target.ref());
+            self.setInstalledPath(live.toAbsolutePath().normalize().toString());
+            self.setSha256(download.sha256());
+            self.setInstalledAssetSize(target.expectedSize());
+            self.setExtensionType(target.type());
+            self.setInstalledAt(ManifestStore.now());
+            self.setLastCheckedAt(ManifestStore.now());
+            self.setLatestKnownVersion(target.version());
+
+            Manifest manifest = manifestStore.mutate(current -> current.put(self));
+            log.info("Installed " + self.displayName() + " " + target.version()
+                    + " (sha256 " + download.sha256() + ") at " + live);
+
+            BurpExtensionRegistry.Report report = registry.apply(
+                    handAddedPath == null ? List.of() : List.of(handAddedPath),
+                    manifest.extensions());
+            return new InstallOutcome(self, report, true);
+        } finally {
+            Files.deleteIfExists(staging);
+        }
+    }
+
     private InstallOutcome placeAndRegister(InstalledExtension extension, ResolvedTarget target,
                                             GitHubClient.ProgressListener listener, boolean firstInstall)
             throws IOException, GitHubException, RegistryException {
@@ -115,7 +173,10 @@ public final class Installer {
                 warnings.addAll(inspectTree(paths.currentDir(extension.id()), extension));
             } else {
                 FileValidation.verify(staging, target.type());
-                live = paths.currentFile(extension.id(), target.type().fileSuffix());
+                live = extension.selfManaged()
+                        ? paths.versionedLiveFile(extension.id(), target.version(),
+                                target.type().fileSuffix())
+                        : paths.currentFile(extension.id(), target.type().fileSuffix());
                 Files.createDirectories(live.getParent());
                 publish(archived, live, extension);
             }
@@ -459,6 +520,42 @@ public final class Installer {
         } catch (IOException e) {
             log.warn("Could not hash " + file + ": " + e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Deletes superseded live files left behind by a self-update.
+     *
+     * <p>Only the self-managed entry produces them: its live file is versioned,
+     * so the previous one lingers. It is usually still open by Burp at the
+     * moment of the update, which is exactly why this runs at startup instead —
+     * and why a failure to delete is not worth reporting.</p>
+     */
+    public void pruneStaleLiveFiles(List<InstalledExtension> extensions) {
+        for (InstalledExtension extension : extensions) {
+            if (!extension.selfManaged() || extension.installedPath() == null) {
+                continue;
+            }
+            Path live = Path.of(extension.installedPath()).toAbsolutePath().normalize();
+            Path dir = paths.currentDir(extension.id());
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            try (Stream<Path> children = Files.list(dir)) {
+                for (Path child : children.filter(Files::isRegularFile).toList()) {
+                    if (child.toAbsolutePath().normalize().equals(live)) {
+                        continue;
+                    }
+                    try {
+                        Files.deleteIfExists(child);
+                        log.info("Removed superseded copy of this extension: " + child.getFileName());
+                    } catch (IOException stillOpen) {
+                        // Burp had it open; the next start will get it.
+                    }
+                }
+            } catch (IOException e) {
+                log.warn("Could not tidy up old copies of " + extension.id() + ": " + describe(e));
+            }
         }
     }
 

@@ -52,6 +52,41 @@ class UpdateCheckerReportingTest {
                 "an unchecked extension must never be reported as up to date");
     }
 
+    // --------------------------------------------------------- applying to the model
+
+    @Test
+    void theNewVersionReachesTheObjectTheTableShows() {
+        // The Latest column read the in-memory snapshot while the check only
+        // wrote the new version to a manifest reloaded from disk, so the status
+        // said "Update available" next to a stale version number.
+        InstalledExtension extension = named("ext");
+        extension.setInstalledVersion("1.0.0");
+        extension.setLatestKnownVersion("1.0.0");
+        UpdateChecker.Result result = new UpdateChecker.Result(
+                extension, UpdateStatus.UPDATE_AVAILABLE, "1.1.0", "installed 1.0.0, available 1.1.0", null);
+
+        UpdateChecker.applyToModel(List.of(result));
+
+        assertEquals("1.1.0", extension.latestKnownVersion());
+        assertEquals(UpdateStatus.UPDATE_AVAILABLE, extension.status());
+        assertEquals("installed 1.0.0, available 1.1.0", extension.statusDetail());
+        assertEquals("1.0.0", extension.installedVersion(), "the installed version must not move");
+    }
+
+    @Test
+    void aCheckThatLearnedNothingLeavesTheLastKnownVersionAlone() {
+        InstalledExtension extension = named("ext");
+        extension.setLatestKnownVersion("1.0.0");
+        UpdateChecker.Result result = new UpdateChecker.Result(
+                extension, UpdateStatus.ERROR, null, "boom", null);
+
+        UpdateChecker.applyToModel(List.of(result));
+
+        assertEquals("1.0.0", extension.latestKnownVersion(),
+                "a failed check must not erase what was known before");
+        assertEquals(UpdateStatus.ERROR, extension.status());
+    }
+
     @Test
     void theStatusLabelSaysWhyItWasNotChecked() {
         assertTrue(UpdateStatus.RATE_LIMITED.label().toLowerCase().contains("not checked"));

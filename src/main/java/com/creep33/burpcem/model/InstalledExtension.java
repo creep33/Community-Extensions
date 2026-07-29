@@ -62,6 +62,16 @@ public final class InstalledExtension {
      */
     private boolean archiveInstall;
 
+    /**
+     * True for this manager's own entry, once it has taken over managing itself.
+     *
+     * <p>It is the one extension whose file cannot be replaced in place: Burp
+     * holds the jar it loaded open, so on Windows overwriting it fails. Its live
+     * file therefore carries the version in its name and each update registers a
+     * new path.</p>
+     */
+    private boolean selfManaged;
+
     /** Previously installed versions kept on disk, newest last. */
     private List<String> retainedVersions = new ArrayList<>();
 
@@ -243,6 +253,14 @@ public final class InstalledExtension {
 
     public void setArchiveInstall(boolean archiveInstall) {
         this.archiveInstall = archiveInstall;
+    }
+
+    public boolean selfManaged() {
+        return selfManaged;
+    }
+
+    public void setSelfManaged(boolean selfManaged) {
+        this.selfManaged = selfManaged;
     }
 
     public boolean pendingRemoval() {
