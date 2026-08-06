@@ -268,7 +268,7 @@ public final class ExtensionManager {
         try {
             ResolvedTarget target = resolver.resolve(InstallRequest.builder(SelfAdoption.REPO)
                     .displayName("Community Extensions")
-                    .autoUpdate(true)
+                    .autoUpdate(false)
                     .build());
 
             if (!SelfAdoption.isWorthAdopting(target.version(), BuildInfo.version())) {
@@ -289,7 +289,10 @@ public final class ExtensionManager {
             self.setDisplayName("Community Extensions");
             self.setSourceType(SourceType.RELEASE_ASSET);
             self.setAssetPattern(AssetSelector.generalizeVersion(target.fileName()));
-            self.setAutoUpdate(true);
+            // Off, like every other extension. Taking over management means new
+            // releases are found and offered, not installed unasked; ticking
+            // Auto-update stays the user's decision.
+            self.setAutoUpdate(false);
             self.setSelfManaged(true);
 
             InstallOutcome outcome = installer.adopt(self, target, ownJarPath);
