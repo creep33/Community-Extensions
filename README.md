@@ -7,6 +7,8 @@ You give it `owner/repo`. It finds the release asset (or the script in the repos
 downloads it, records its SHA-256, and registers it with Burp. On every Burp start it verifies
 what is installed and reports which repositories have published something newer.
 
+<img width="1918" height="972" alt="Community-Extensions" src="https://github.com/user-attachments/assets/6a2709fb-143d-425f-b3c8-cbac2235664e" />
+
 **It reports. It does not install behind your back** — with two exceptions you control: the
 per-extension `Auto-update` flag, off by default, and self-management, described below.
 
