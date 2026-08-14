@@ -1,5 +1,6 @@
 package com.creep33.burpcem.ui;
 
+import com.creep33.burpcem.store.FilePreferenceStore;
 import com.creep33.burpcem.store.Settings;
 
 import javax.swing.BorderFactory;
@@ -105,8 +106,8 @@ final class SettingsDialog extends JDialog {
         // look-and-feels, and showed up as literal markup under Burp's theme.
         content.add(note("Optional. Raises the API rate limit from 60 to 5000 requests an hour,"
                 + " and allows private repositories.\n"
-                + "Stored in CLEAR TEXT in Burp's user configuration file."
-                + " Use a fine-grained, read-only token.", 2), gbc);
+                + "Stored in CLEAR TEXT in " + FilePreferenceStore.defaultFile() + "."
+                + " Use a fine-grained, read-only token.", 3), gbc);
         gbc.gridwidth = 1;
 
         gbc.gridx = 1;

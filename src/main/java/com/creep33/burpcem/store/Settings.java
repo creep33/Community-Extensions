@@ -2,14 +2,17 @@ package com.creep33.burpcem.store;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 
 /**
- * User-level settings. Stored through Burp's preferences, which means they live
- * in Burp's user configuration file.
+ * User-level settings, held in whatever {@link PreferenceStore} it is given. In
+ * Burp that is {@link FilePreferenceStore}, i.e. {@code settings.json} in the
+ * managed directory, because Burp's own preferences do not outlive a self-update
+ * or a restart — see that class for the measurements.
  *
- * <p>The GitHub token is stored the same way, i.e. <b>in clear text</b> on
- * disk. Anyone who can read Burp's user configuration can read the token. The
- * settings dialog says so; a fine-grained read-only token is the right choice.</p>
+ * <p>The GitHub token is stored <b>in clear text</b> on disk. Anyone who can
+ * read the settings file can read the token. The settings dialog says so; a
+ * fine-grained read-only token is the right choice.</p>
  */
 public final class Settings {
 
@@ -33,6 +36,24 @@ public final class Settings {
 
     public Settings(PreferenceStore store) {
         this.store = store;
+    }
+
+    /**
+     * Every key this class owns. A {@link PreferenceStore} cannot enumerate
+     * itself, so migrating between two stores needs the list stated here.
+     */
+    public static List<String> keys() {
+        return List.of(
+                KEY_INSTALL_DIR,
+                KEY_TOKEN,
+                KEY_CHECK_ON_STARTUP,
+                KEY_INCLUDE_PRERELEASES,
+                KEY_MAX_DOWNLOAD_MB,
+                KEY_RETAINED_VERSIONS,
+                KEY_PROXY_HOST,
+                KEY_PROXY_PORT,
+                KEY_SELF_MANAGE,
+                KEY_SELF_ADOPT_RETRY_AT);
     }
 
     public Path installRoot() {

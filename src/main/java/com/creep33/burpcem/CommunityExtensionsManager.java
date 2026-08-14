@@ -7,7 +7,7 @@ import com.creep33.burpcem.burp.BurpLog;
 import com.creep33.burpcem.burp.BurpPreferenceStore;
 import com.creep33.burpcem.burp.MontoyaConfigBridge;
 import com.creep33.burpcem.core.ExtensionManager;
-import com.creep33.burpcem.store.PreferenceStore;
+import com.creep33.burpcem.store.FilePreferenceStore;
 import com.creep33.burpcem.store.Settings;
 import com.creep33.burpcem.ui.ManagerTab;
 import com.creep33.burpcem.util.BuildInfo;
@@ -28,7 +28,12 @@ public class CommunityExtensionsManager implements BurpExtension {
     public void initialize(MontoyaApi api) {
         api.extension().setName("Community Extensions " + BuildInfo.version());
 
-        PreferenceStore preferences = new BurpPreferenceStore(api);
+        // Settings live in a file this extension owns rather than in Burp's
+        // preferences: Burp scopes those to the extension entry it loaded, and a
+        // self-update registers a new jar under a new name, which used to drop
+        // the GitHub token on every release. See FilePreferenceStore.
+        FilePreferenceStore preferences = FilePreferenceStore.atDefaultLocation();
+        int carried = preferences.migrateOnceFrom(new BurpPreferenceStore(api), Settings.keys());
         Settings settings = new Settings(preferences);
 
         AtomicReference<ManagerTab> tabRef = new AtomicReference<>();
@@ -41,6 +46,11 @@ public class CommunityExtensionsManager implements BurpExtension {
                         tab.appendLog(line);
                     }
                 });
+
+        preferences.useLog(log);
+        if (carried > 0) {
+            log.info("Moved " + carried + " setting(s) from Burp's preferences into " + preferences.file());
+        }
 
         ExtensionManager manager = new ExtensionManager(preferences, new MontoyaConfigBridge(api), log);
         // Where Burp loaded this jar from: the only way to tell a hand-added

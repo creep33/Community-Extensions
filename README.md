@@ -129,6 +129,12 @@ Settings covers the install directory, the GitHub token, whether to check for up
 whether to consider prereleases for new installs, self-management, the maximum download size
 (200 MB by default), how many versions to keep for rollback (three), and an optional outbound proxy.
 
+They are kept in `~/.burp-community-extensions/settings.json`, not in Burp's preferences. Burp scopes
+`persistence().preferences()` to the extension entry it loaded, and a self-update registers a new jar
+under a new name, so every release used to start with an empty token and a default install directory.
+The file is narrowed to its owner where the filesystem allows it, but the token is still clear text:
+use a fine-grained, read-only one. Settings written by an older build are moved across on first run.
+
 ### How it talks to Burp, and why it is careful about it
 
 The Montoya API has no call to load an extension. The only route is importing a configuration
@@ -193,7 +199,7 @@ still counts it against the limit, so it does not buy you extra checks.
 What does protect the budget: when fewer than five requests remain the sweep stops early and says
 so, rather than spending the rest. Adding a personal access token in **Settings** raises the limit
 to 5000 an hour and allows private repositories — read the warning there first, the token is stored
-in clear text in Burp's user configuration.
+in clear text in `settings.json`.
 
 ## Where things are stored
 
